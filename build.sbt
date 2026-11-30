@@ -2,7 +2,7 @@ scalaVersion := "2.13.18"
 
 lazy val root = (project in file("."))
   .settings(
-    name := "http-scala-apt",
+    name := "http-scala-app",
     libraryDependencies ++= Seq(
       "org.http4s"          %% "http4s-ember-server"       % "0.23.23",
       "com.comcast"         %% "ip4s-core"                 % "3.3.0",
@@ -22,7 +22,17 @@ lazy val root = (project in file("."))
       "io.circe"            %% "circe-generic"             % "0.14.6",
       "is.cir"              %% "ciris"                     % "3.2.0",
       "com.disneystreaming" %% "weaver-cats"               % "0.8.3" % Test
-    )
+    ),
+    assembly / mainClass       := Some("org.przydrinic.Main"),
+    assembly / assemblyJarName := "app.jar",
+    assembly / assemblyMergeStrategy := {
+      case PathList("META-INF", "services", _*)            => MergeStrategy.concat
+      case PathList("META-INF", "versions", _*)            => MergeStrategy.first
+      case PathList("META-INF", _*)                        => MergeStrategy.discard
+      case x if x.endsWith("module-info.class")            => MergeStrategy.discard
+      case "reference.conf"                                => MergeStrategy.concat
+      case _                                               => MergeStrategy.first
+    }
   )
 
 testFrameworks += new TestFramework("weaver.framework.CatsEffect")

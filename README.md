@@ -23,9 +23,13 @@ This provisions the following services:
 
 ## API Endpoints
 
+Method: GET
+Endpoint: /health
+Description: Liveness check used by the load balancer. Returns {"status":"ok"}.
+
 Method: GET 
 Endpoint: /api/info
-Description: Returns the country code for the caller's IP.
+Description: Returns the country code for the caller's IP. Behind a proxy or load balancer, the left-most X-Forwarded-For address is used.
 
 Method: GET
 Endpoint: /api/info/{ip}
@@ -55,6 +59,25 @@ This service is configured for zero-code instrumentation via the OpenTelemetry J
 * **Tracing:** HTTP requests are automatically traced and exported via OTLP to Jaeger.
 * **Logging:** logback.xml is configured to inject the active trace_id into application logs for trace-to-log correlation.
 * **Metrics:** JVM and HTTP metrics are collected via the Prometheus Java client and exposed on the /metrics endpoint.
+
+## Deployment (AWS)
+
+The service is deployed to AWS ECS Fargate behind an Application Load Balancer. The infrastructure (Terraform) lives in the separate [`http-scala-app-infra`](https://github.com/Przydrinic/http-scala-app-infra) repository.
+
+The `CI/CD` workflow (`.github/workflows/ci.yml`):
+* **Pull requests:** runs `sbt test` and checks that the Docker image builds.
+* **Push to `main`:** runs the tests, pushes the image to ECR tagged with the commit SHA, registers a new ECS task-definition revision, waits for the rolling deploy (the circuit breaker rolls back automatically on failure), records the tag in SSM, and smoke-tests `/health`.
+
+The deploy job authenticates through GitHub OIDC and reads its configuration from variables on the `dev` GitHub environment. Their values come from `terraform output github_app_repo_variables` in the infra repo.
+
+On AWS, traces go to X-Ray and metrics to CloudWatch through an AWS Distro for OpenTelemetry sidecar.
+
+## Docker image
+
+The Dockerfile is a two-stage build: `sbt assembly` produces a fat JAR, which runs on `eclipse-temurin:17-jre` as a non-root user. The OpenTelemetry Java agent is pinned (`OTEL_AGENT_VERSION` build arg) and attached through `JAVA_TOOL_OPTIONS`.
+
+    sbt assembly                 # -> target/scala-2.13/app.jar
+    docker build -t http-scala-app .
 
 ## Development
 

@@ -50,6 +50,31 @@ object ApiRoutesSuite extends SimpleIOSuite {
     }
   }
 
+  test("GET /api/info uses the client IP from X-Forwarded-For when present") {
+    val routes  = new ApiRoutes[IO](mockSuccessClient, mockAppService).routes
+    val request = Request[IO](Method.GET, uri"/api/info")
+      .putHeaders(Header.Raw(org.typelevel.ci.CIString("X-Forwarded-For"), "8.8.4.4, 10.0.1.23"))
+
+    for {
+      response <- routes.orNotFound.run(request)
+      body     <- response.as[Location]
+    } yield {
+      expect.eql(Status.Ok, response.status) &&
+        expect(body == Location("8.8.4.4", "US"))
+    }
+  }
+
+  test("GET /health returns 200 OK") {
+    val routes  = new ApiRoutes[IO](mockSuccessClient, mockAppService).routes
+    val request = Request[IO](Method.GET, uri"/health")
+
+    for {
+      response <- routes.orNotFound.run(request)
+    } yield {
+      expect.eql(Status.Ok, response.status)
+    }
+  }
+
   test("GET /api/info handles upstream failures with 500 InternalServerError") {
     val routes  = new ApiRoutes[IO](mockFailureClient, mockAppService).routes
     val request = Request[IO](Method.GET, uri"/api/info")

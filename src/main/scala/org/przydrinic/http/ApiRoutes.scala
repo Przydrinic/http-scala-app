@@ -2,7 +2,8 @@ package org.przydrinic.http
 
 import cats.effect.Async
 import cats.syntax.all._
-import org.http4s.HttpRoutes
+import org.http4s.{HttpRoutes, Request}
+import org.http4s.headers.`X-Forwarded-For`
 import org.http4s.dsl.Http4sDsl
 import org.http4s.circe.CirceEntityCodec._
 import org.przydrinic.clients.GeolocationApiClient
@@ -18,9 +19,15 @@ class ApiRoutes[F[_]: Async](
   implicit val logger: Logger[F] = Slf4jLogger.getLogger[F]
 
   val routes: HttpRoutes[F] = HttpRoutes.of[F] {
-    case GET -> Root / "api" / "info"       => handleGeolocation(None)
-    case GET -> Root / "api" / "info" / ip  => handleGeolocation(ip.some)
+    case GET -> Root / "health"                => Ok(Map("status" -> "ok"))
+    case req @ GET -> Root / "api" / "info"    => handleGeolocation(forwardedClientIp(req))
+    case GET -> Root / "api" / "info" / ip     => handleGeolocation(ip.some)
   }
+
+  // Behind a load balancer the upstream API would otherwise see our own egress IP,
+  // so use the original client address (left-most X-Forwarded-For entry) when present.
+  private def forwardedClientIp(req: Request[F]): Option[String] =
+    req.headers.get[`X-Forwarded-For`].flatMap(_.values.head).map(_.toUriString)
 
   private def handleGeolocation(ipOpt: Option[String]): F[org.http4s.Response[F]] = {
     val ipDesc = ipOpt.getOrElse("caller IP")

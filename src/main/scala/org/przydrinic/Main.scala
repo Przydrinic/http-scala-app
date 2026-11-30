@@ -36,7 +36,7 @@ object Main extends IOApp.Simple {
 
 
     registry <- Resource.eval(IO(new CollectorRegistry()))
-    _        <- Resource.eval(IO(DefaultExports.initialize()))
+    _        <- Resource.eval(IO(DefaultExports.register(registry)))
     metrics  <- Prometheus.metricsOps[IO](registry, "http4s_server")
 
     httpClient <- EmberClientBuilder.default[IO].build
@@ -58,7 +58,7 @@ object Main extends IOApp.Simple {
     }
 
 
-    httpApp = (Metrics[IO](metrics)(apiRoutes) <+> metricsRoute).orNotFound
+    httpApp = (metricsRoute <+> Metrics[IO](metrics)(apiRoutes)).orNotFound
 
     serverPort = Port.fromInt(config.port).orElse(Port.fromInt(8080)).get
     serverHost = host"0.0.0.0"
